@@ -22,6 +22,11 @@ qone = "qone_core.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.pytest.ini_options]
+# 裸 `pytest` 只跑 tests/：artifacts/** 里有冻结的 qone_core 副本，
+# pytest 会把它们的包根 prepend 进 sys.path，遮蔽 src/（详见 conftest.py 顶部说明）。
+testpaths = ["tests"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
