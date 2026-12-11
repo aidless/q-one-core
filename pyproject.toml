@@ -14,7 +14,7 @@ dependencies = []
 
 [project.optional-dependencies]
 adaptive = ["numpy>=1.26,<3", "scipy>=1.11,<2"]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff>=0.5", "numpy>=1.26,<3", "scipy>=1.11,<2"]
 
 [project.scripts]
 qone = "qone_core.cli:main"
