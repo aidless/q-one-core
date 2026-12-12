@@ -89,7 +89,7 @@ See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the event contract and [docs/RESEAR
 
 ```bash
 # 1) 单元测试：需要包可导入（qone_core）
-python3 -m venv /tmp/qone-venv            # 注意：工作区路径含 ":"（如 F:\deepseek），venv 须建在无冒号路径
+python3 -m venv /tmp/qone-venv            # 注意：工作区路径含 ":"（如 <workspace-root>），venv 须建在无冒号路径
 /tmp/qone-venv/bin/pip install -e . pytest numpy scipy
 /tmp/qone-venv/bin/python -m pytest tests/ -q     # 期望：79 passed (+4 subtests)
 
