@@ -75,8 +75,8 @@ help 子命令全集：{init,create,baseline,recommend,decide,resolve,abandon,sh
 ```text
 $ python3 -m pytest tests -q
 79 passed in 15.64s
-$ PYTHONPATH=src python3 -m qone_core --data-dir /tmp/qc_qs init|create|baseline|recommend|decide|report
-initialized /tmp/qc_qs/ledger.jsonl (0 events) … recommendation adoption: 1.0 … brier score: None
+$ PYTHONPATH=src python3 -m qone_core --data-dir <demo-dir> init|create|baseline|recommend|decide|report
+initialized <demo-dir>/ledger.jsonl (0 events) … recommendation adoption: 1.0 … brier score: None
 $ # 两进程各 40 次 append → verify() = 80，链完整
 ```
 

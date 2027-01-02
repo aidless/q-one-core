@@ -1,16 +1,80 @@
 # Q-One Core
 
-[![CI](https://github.com/aidless/q-one-core/actions/workflows/checks.yml/badge.svg)](https://github.com/aidless/q-one-core/actions/workflows/checks.yml)
+<!-- problem:start -->
+Q-One Core records a decision protocol on the local machine: options, a pre-recommendation baseline, the human choice, and a later outcome, in an append-only hash-chained JSONL ledger.
+It does not give life advice, it does not treat a score as a model of a person, and it does not execute or automate consequential decisions.
+Run `python3 -m qone_core` offline (`init` through `verify` and `report`); this repository does not send the ledger anywhere.
+<!-- problem:end -->
+
+<!-- package-identity: q-one-core 0.4.1 -->
+
+Package `q-one-core` version `0.4.1`. The console script `qone` is the same program as `python -m qone_core` after a local install. [CI](https://github.com/aidless/q-one-core/actions/workflows/checks.yml) runs the offline smoke, `pytest`, and `scripts/check_drift.py` (see `.github/workflows/checks.yml`).
 
 **中文文档：[README.zh-CN.md](README.zh-CN.md)**（完整中文版）
 
-> **English TL;DR**: Q-One Core is the first repository of a three-part system for quantifying decisions: it records explicit variables, the pre-recommendation baseline, and the human decision in an append-only, hash-chained JSONL ledger, then compares agent predictions with observed outcomes. Run via a local CLI (`qone init` through `qone report`). It deliberately stays a small local protocol — recommendations always require a recorded baseline and a human final choice, and it does not automate consequential decisions.
-
 > Research entry points: [multi-discipline synthesis blueprint](docs/SYNTHESIS.md) · v0.2 connects to the full personal application; [usage entry and acceptance](https://github.com/aidless/q-one-life).
 
-Q-One Core is the first repository in a three-part open-source system for **“万事万物皆可量化”**: turn a decision into explicit variables, record what was known before an agent recommendation, preserve the human decision, and later compare the prediction with the observed outcome.
+## STATUS: WORK-IN-PROGRESS
 
-This repository deliberately starts with a small, local protocol. It does not claim that a score is a complete model of a person, and it does not automate consequential decisions.
+This repository is not grade A. It is a local protocol and audit ledger with development tests and frozen synthetic experiments. It has no external validation study.
+
+Remaining gaps:
+
+- No external validation study, preregistered human trial, or independent replication of personal benefit.
+- No user counts, PyPI download counts, or GitHub star counts are stated, because this repository does not publish them.
+- `verify` detects a broken hash chain. It does not detect a rehashed suffix, a truncated valid prefix, or two forked copies. See [FAILURE_MODES.md](FAILURE_MODES.md).
+- `DecisionService` enforces product transitions inside the writer lock. `Ledger.append` and the CLI do not. See [Writers](#writers).
+- A baseline is whatever the writer appended. The ledger cannot show that it was chosen before a person saw a recommendation.
+- The life-kernel, calibration, recency, and two-scale sections below are synthetic or frozen research records. They do not authorize an automatic recommendation.
+
+中文研究入口：[多学科融合蓝图](docs/SYNTHESIS_BLUEPRINT.zh-CN.md)。个人应用入口在姊妹仓库 [q-one-life](https://github.com/aidless/q-one-life)。本仓库不代替那个应用，也不声称已经测得真实个人决策收益。
+
+## Offline demo
+
+The core ledger uses the Python 3.10+ standard library only. From a fresh clone, with no network and no install:
+
+```bash
+python3 scripts/offline_smoke.py
+```
+
+That script creates a temporary ledger from `examples/decision.json`, appends one baseline, recommendation, human choice, and outcome, then runs `verify` and `report`. It does not download packages. One run on the machine used to prepare this change finished in under a second. That timing is a single observation, not a benchmark, and it is inside a 15-minute fresh-clone budget.
+
+The same commands by hand. `create` prints the decision id. Substitute that id for `D-YYYYMMDD-xxxxxx`. The id shape is `D-` + UTC `YYYYMMDD` + `-` + 6 hex characters (`new_decision_id` in `src/qone_core/models.py`). `examples/decision.json` has no `decision_id`, so each `create` mints a new one. Edit the example deadline before using the file for a real decision; the deadline in the file is illustrative.
+
+<!-- cli-demo:start -->
+```bash
+export PYTHONPATH=src
+python3 -m qone_core --data-dir .qone-data init
+python3 -m qone_core --data-dir .qone-data create --file examples/decision.json
+python3 -m qone_core --data-dir .qone-data baseline --decision D-YYYYMMDD-xxxxxx --option draft --note "human baseline"
+python3 -m qone_core --data-dir .qone-data recommend --decision D-YYYYMMDD-xxxxxx --option draft --confidence 0.82 --success-probability 0.70 --rationale "The criterion rewards an early reviewable artifact." --source "local-rule-v0.1"
+python3 -m qone_core --data-dir .qone-data decide --decision D-YYYYMMDD-xxxxxx --option draft --by human
+python3 -m qone_core --data-dir .qone-data resolve --decision D-YYYYMMDD-xxxxxx --success yes --notes "A reviewable draft was ready."
+python3 -m qone_core --data-dir .qone-data verify
+python3 -m qone_core --data-dir .qone-data report
+```
+<!-- cli-demo:end -->
+
+`.qone-data/` is gitignored. Do not commit it.
+
+Development tests need pytest. The adaptive experiments also need NumPy and SciPy. Those extras are not part of the offline ledger path, and installing them may use the network:
+
+```bash
+python3 -m pip install -e ".[dev]"
+python3 -m pytest -q
+```
+
+After that install, `qone` and `python3 -m qone_core` call `qone_core.cli:main`.
+
+## Writers
+
+`DecisionService` (`src/qone_core/service.py`) is the product API. Each transition calls `Ledger.transact`, which holds the writer lock, verifies the chain, checks the projected state, and appends one event. `decide` stores `decided_by` as `human`.
+
+`Ledger.append` (`src/qone_core/ledger.py`) is a trusted-import primitive. It verifies the chain and appends the payload it is given. It does not check baselines, gates, or allowed transitions. A caller can record a recommendation with no baseline, or a second baseline that replaces the first in the projection.
+
+The CLI (`src/qone_core/cli.py`) is not `DecisionService`. It checks some transitions, then calls `Ledger.append`. Those checks sit outside the writer lock, and `append` does not repeat them. `decide --by` stores the string it is given. Neither writer executes the chosen option. `check_recommendation` blocks only a missing baseline; other gate reasons are recorded and the recommendation is still stored.
+
+Limits of the hash chain, the append bypass, and baseline gaming are in [FAILURE_MODES.md](FAILURE_MODES.md).
 
 ## The three repositories
 
@@ -20,30 +84,7 @@ This repository deliberately starts with a small, local protocol. It does not cl
 | `q-one-agent` | Model/tool adapters, retrieval, routing, evidence capture | Reads/writes the core protocol through an adapter |
 | `q-one-life` | Personal ontology, reviews, local UI and integrations | User-owned private data; export is explicit |
 
-`DecisionService` provides transactional product transitions: validation and append share one writer lock. The low-level `Ledger.append` remains a trusted-import primitive and does not enforce product transitions. These repositories are internal packages of one Q-One application, not three independent product implementations.
-
-## Quick start
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install -e .
-
-qone --data-dir .qone-data init
-qone --data-dir .qone-data create --file examples/decision.json
-qone --data-dir .qone-data baseline --decision D-YYYYMMDD-xxxxxx --option draft --note "human baseline"
-qone --data-dir .qone-data recommend \
-  --decision D-YYYYMMDD-xxxxxx --option draft \
-  --confidence 0.82 --success-probability 0.70 \
-  --rationale "The criterion rewards an early reviewable artifact." \
-  --source "local-rule-v0.1"
-qone --data-dir .qone-data decide --decision D-YYYYMMDD-xxxxxx --option draft --by human
-qone --data-dir .qone-data resolve --decision D-YYYYMMDD-xxxxxx --success yes --notes "A reviewable draft was ready."
-qone --data-dir .qone-data verify
-qone --data-dir .qone-data report
-```
-
-The generated decision ID is printed by `create`; use it in subsequent commands. The example deadline is illustrative and should be edited for the date on which you run it.
+These repositories are internal packages of one Q-One application, not three independent product implementations. This repository does not claim that the sister repositories have been validated with users.
 
 ### Verified on 2026-11-10 (fresh venv, `pip install -e .`)
 
@@ -69,7 +110,7 @@ observed success rate: 1.0
 
 | Check | Number | Command (2026-11-10) |
 |---|---|---|
-| CI test suite | **79 passed + 4 subtests** (13.1 s) | `pip install ".[adaptive]" pytest && python -m pytest -q` |
+| CI test suite | **92 passed + 4 subtests** (Python 3.12, offline) | `pip install ".[adaptive]" pytest && python -m pytest -q` |
 | Quickstart end-to-end | 5-event ledger verifies clean; report emits `descriptive_with_outcomes`, Brier 0.09 on the single resolved toy outcome | the `qone` sequence above |
 
 The Brier 0.09 comes from one toy decision resolved as success against a 0.70
@@ -79,19 +120,19 @@ success probability — it demonstrates the scoring path, not calibration skill.
 
 - Every event is one JSON object on one line.
 - Each event contains a sequence number, UTC timestamp, previous hash, and SHA-256 hash of its canonical content.
-- A recommendation requires a recorded baseline and always leaves the final choice to a human.
-- Confidence and success probability are separate fields. Confidence describes how strongly the agent prefers its recommendation; success probability describes the predicted chance of meeting the declared criterion.
-- Reports label their evidence status and only compute Brier score when a probability and a binary outcome are both present.
+- On the `DecisionService` path, a recommendation requires a recorded baseline and leaves the final choice to a human. `Ledger.append` does not enforce that order. See [Writers](#writers).
+- Confidence and success probability are separate fields. Confidence describes how strongly the recorded recommendation prefers its option; success probability describes the predicted chance of meeting the declared criterion.
+- Reports label their evidence status and only compute Brier score when a probability and a binary outcome are both present for the option the human selected.
 
-See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the event contract and [docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md) for the first measurement plan.
+See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the event contract and [docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md) for the first measurement plan. The research plan is a plan, not a completed study.
 
 ## 复算（可复现）
 
 ```bash
 # 1) 单元测试：需要包可导入（qone_core）
-python3 -m venv /tmp/qone-venv            # 注意：工作区路径含 ":"（如 <workspace-root>），venv 须建在无冒号路径
-/tmp/qone-venv/bin/pip install -e . pytest numpy scipy
-/tmp/qone-venv/bin/python -m pytest tests/ -q     # 期望：79 passed (+4 subtests)
+python3 -m venv .venv
+.venv/bin/pip install -e . pytest numpy scipy
+.venv/bin/python -m pytest tests/ -q     # 期望：92 passed (+4 subtests)
 
 # 2) 各评测/复现脚本（合成回放与工件审计）
 python3 scripts/evaluate_life_kernel.py           # 0.3 人生决策内核
@@ -106,7 +147,7 @@ python3 scripts/verify_predictive_artifact.py     # 工件审计（核算预测�
 
 ## Evidence boundary
 
-The ledger is an audit and measurement mechanism. It is not a clinical instrument, a financial adviser, a psychological diagnosis, or proof that life outcomes can be reduced to one scalar. Any personal calibration result must be treated as descriptive until there is enough frozen data, a defined protocol, and an independent review.
+The ledger is an audit and measurement mechanism. It is not a clinical instrument, a financial adviser, a psychological diagnosis, or proof that life outcomes can be reduced to one scalar. Any personal calibration result must be treated as descriptive until there is enough frozen data, a defined protocol, and an independent review. This repository does not contain that review.
 
 Do not commit personal decision logs, API keys, model outputs containing private data, or raw exports. The default data directory `.qone-data/` is ignored by Git.
 
@@ -196,7 +237,7 @@ continues to refuse recommendations when samples are too few.
 ```bash
 python3 eval/run_cases.py             # 必须 20/20；任一失败非 0 退出
 python3 eval/run_cases.py --selftest  # 必须 19/20（QOC-01 变红），证明这套题会失败
-make eval                             # pytest 79 passed + 题库 20/20，退出码 0
+make eval                             # pytest 92 passed + 题库 20/20，退出码 0
 ```
 
 **复算说明**：`--save` 会把逐条 `status/actual/axis` 与按 axis 汇总写入 `eval/run-report.json`，改完源码后重跑 `python3 eval/run_cases.py --save` 即可复算本节的每个数字；`--json` 输出机器可读结果。题库里的期望值全部来自 `examples/*.json` 真数据与真实返回值，没有任何手写常量来自猜测。
