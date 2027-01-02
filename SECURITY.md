@@ -1,6 +1,16 @@
-# Security and privacy
+# Security Policy
 
-Q-One Core is designed to run locally, but the repository does not provide encryption, authentication, or secure deletion. Treat the ledger as sensitive whenever it contains personal decisions.
+## Supported Versions
+
+This is a personal research project; only the latest commit on the default branch is supported.
+
+## Reporting a Vulnerability
+
+If you discover a security issue, please **open a private GitHub security advisory** via this repository's **Security → Report a vulnerability** button (https://github.com/aidless/q-one-core/security/advisories/new), or contact the maintainer through their GitHub profile. Please do not open a public issue for exploit details.
+
+You can expect an initial response within 7 days.
+
+## Storage and integrity limits
 
 `qone verify` detects a hash chain that does not match its stored hashes. It does not detect a history that was rewritten and rehashed, a valid prefix left after later events were deleted, or two files that forked from the same prefix. The ledger has no signatures and no external witness. Details and the `Ledger.append` trusted-import bypass are in [FAILURE_MODES.md](FAILURE_MODES.md).
 

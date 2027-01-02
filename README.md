@@ -10,6 +10,10 @@ Run `python3 -m qone_core` offline (`init` through `verify` and `report`); this 
 
 Package `q-one-core` version `0.4.1`. The console script `qone` is the same program as `python -m qone_core` after a local install. [CI](https://github.com/aidless/q-one-core/actions/workflows/checks.yml) runs the offline smoke, `pytest`, and `scripts/check_drift.py` (see `.github/workflows/checks.yml`).
 
+**中文文档：[README.zh-CN.md](README.zh-CN.md)**（完整中文版）
+
+> Research entry points: [multi-discipline synthesis blueprint](docs/SYNTHESIS.md) · v0.2 connects to the full personal application; [usage entry and acceptance](https://github.com/aidless/q-one-life).
+
 ## STATUS: WORK-IN-PROGRESS
 
 This repository is not grade A. It is a local protocol and audit ledger with development tests and frozen synthetic experiments. It has no external validation study.
@@ -82,6 +86,36 @@ Limits of the hash chain, the append bypass, and baseline gaming are in [FAILURE
 
 These repositories are internal packages of one Q-One application, not three independent product implementations. This repository does not claim that the sister repositories have been validated with users.
 
+### Verified on 2026-11-10 (fresh venv, `pip install -e .`)
+
+```text
+$ qone --data-dir .qone-demo init
+initialized .qone-demo/ledger.jsonl (0 events)
+$ qone --data-dir .qone-demo create --file examples/decision.json
+D-20261110-6a4e5d
+$ qone ... baseline / recommend / decide / resolve    (each prints one confirmation line)
+$ qone --data-dir .qone-demo verify
+verified 5 events
+$ qone --data-dir .qone-demo report
+ledger events: 5
+decisions: 1 (1 resolved) / baselines: 1 / recommendations: 1 / human decisions: 1
+recommendation adoption: 1.0
+evidence status: descriptive_with_outcomes
+calibration n: 1  calibration excluded: 0
+brier score: 0.09
+observed success rate: 1.0
+```
+
+## Results
+
+| Check | Number | Command (2026-11-10) |
+|---|---|---|
+| CI test suite | **92 passed + 4 subtests** (Python 3.12, offline) | `pip install ".[adaptive]" pytest && python -m pytest -q` |
+| Quickstart end-to-end | 5-event ledger verifies clean; report emits `descriptive_with_outcomes`, Brier 0.09 on the single resolved toy outcome | the `qone` sequence above |
+
+The Brier 0.09 comes from one toy decision resolved as success against a 0.70
+success probability — it demonstrates the scoring path, not calibration skill.
+
 ## Protocol properties
 
 - Every event is one JSON object on one line.
@@ -91,6 +125,25 @@ These repositories are internal packages of one Q-One application, not three ind
 - Reports label their evidence status and only compute Brier score when a probability and a binary outcome are both present for the option the human selected.
 
 See [docs/PROTOCOL.md](docs/PROTOCOL.md) for the event contract and [docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md) for the first measurement plan. The research plan is a plan, not a completed study.
+
+## 复算（可复现）
+
+```bash
+# 1) 单元测试：需要包可导入（qone_core）
+python3 -m venv .venv
+.venv/bin/pip install -e . pytest numpy scipy
+.venv/bin/python -m pytest tests/ -q     # 期望：92 passed (+4 subtests)
+
+# 2) 各评测/复现脚本（合成回放与工件审计）
+python3 scripts/evaluate_life_kernel.py           # 0.3 人生决策内核
+python3 scripts/evaluate_calibration.py           # 0.4 校准影子评测
+python3 scripts/evaluate_recency.py               # 非平稳预测研究
+python3 scripts/evaluate_two_scale.py             # 双时间尺度研究
+python3 scripts/evaluate_evidence_gate.py         # 0.4.1 证据资格门
+python3 scripts/verify_predictive_artifact.py     # 工件审计（核算预测分母/逐条评分）
+```
+
+> 若重算结果与 README 各节不符，先 `git diff` 检查 `src/` 与 `artifacts/` 是否被改动，不要直接改结论数字。所有评测采用**合成回放**（`artifacts/` 内逐条证据 JSON），不代表真实人生收益——见下方「证据资格门 0.4.1」与各评测限制。
 
 ## Evidence boundary
 
@@ -102,37 +155,98 @@ Do not commit personal decision logs, API keys, model outputs containing private
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), keep protocol changes versioned, preserve failed or unknown outcomes, and describe evidence limits in pull requests. This project is released under the MIT License.
 
-## 人生决策内核 0.3
+## Life-decision kernel 0.3
 
-新增有测量语义的个人状态、目标树、价值顺序、资源账户、延迟情景、多目标比较，以及从行动前后观察学习的贝叶斯变化预测。当前验证为合成回放，不代表真实人生收益。
+Adds personal state with measurement semantics, a goal tree, value ordering,
+resource accounts, delayed scenarios, multi-objective comparison, and a
+Bayesian change predictor that learns from pre-/post-action observations.
+Currently validated on **synthetic replay only** — it does not represent
+real-life benefit.
 
-- [内核详细文档](docs/LIFE_KERNEL.zh-CN.md)
-- [技术进阶蓝图与接入条件](docs/ADVANCED_ROADMAP.zh-CN.md)
-- [合成回放逐条证据](docs/evidence/adaptive-synthetic.json)
-- [可运行的模型示例](examples/adaptive.synthetic.json)
+- [Kernel documentation](docs/LIFE_KERNEL.zh-CN.md)
+- [Advanced technical blueprint and integration conditions](docs/ADVANCED_ROADMAP.zh-CN.md)
+- [Per-item synthetic-replay evidence](docs/evidence/adaptive-synthetic.json)
+- [Runnable model example](examples/adaptive.synthetic.json)
 
-安装预测组件：`pip install '.[adaptive]'`；复现：`python scripts/evaluate_life_kernel.py`。
+Install the predictive components with `pip install '.[adaptive]'`;
+reproduce with `python scripts/evaluate_life_kernel.py`.
 
-## 在线校准影子评测 0.4
+## Online-calibration shadow evaluation 0.4
 
-新增延迟结果校准凭据、按行动组合分组的校准候选和冻结的稳定/突变对照。候选未通过全部采用条件，保持影子评测；自动推荐使用的区间不改变。
+Adds delayed-outcome calibration credentials, calibration candidates grouped
+by action composition, and frozen stable/abrupt controls. The candidate
+**failed every adoption condition and stays in shadow evaluation**; the
+intervals used for automatic recommendations are unchanged.
 
-[实验与采用决定](docs/CALIBRATION_EVALUATION.zh-CN.md) · [固定协议与逐条证据](artifacts/calibration-evaluation/v1/) · [官方来源核验](literature/calibration-source-probes.json)
+[Experiment and adoption decision](docs/CALIBRATION_EVALUATION.zh-CN.md) · [frozen protocol and per-item evidence](artifacts/calibration-evaluation/v1/) · [official-source probes](literature/calibration-source-probes.json)
 
-## 非平稳预测研究：日历遗忘候选
+## Non-stationary forecasting research: calendar-recency candidate
 
-加入按结果发生时间遗忘的独立原型，以及均值/噪声变化、不规则观察和结果延迟的冻结对照。候选未通过稳定与稀疏场景的采用条件，保留完整失败结果，自动推荐内核保持原版本。
+Adds an independent prototype that forgets by outcome time, plus frozen
+controls for mean/noise shifts, irregular observations, and delayed outcomes.
+The candidate **failed the adoption conditions on both the stable and the
+sparse scenarios**; the full failure results are retained and the
+auto-recommendation kernel stays on the previous version.
 
-[评测结果、限制与复现](docs/RECENCY_EVALUATION.zh-CN.md) · [协议与逐条证据](artifacts/recency-evaluation/v1/) · [官方来源核验](literature/recency-source-probes.json)
+[Evaluation results, limits, reproduction](docs/RECENCY_EVALUATION.zh-CN.md) · [protocol and per-item evidence](artifacts/recency-evaluation/v1/) · [official-source probes](literature/recency-source-probes.json)
 
-## 双时间尺度研究：长期结构与短期变化
+## Two-timescale research: long-run structure vs short-term drift
 
-新增保留行动/上下文结构、按日历时间推演短期偏移的独立原型，支持晚到结果的历史重建；并提供能核算预测分母、逐条评分与采用决定的工件审计工具。候选未通过全部稳定/变化反例，继续保持研究用途。
+Adds an independent prototype that preserves action/context structure and
+projects short-term drift along calendar time, with historical reconstruction
+of late-arriving outcomes; plus an artifact-audit tool that accounts the
+prediction denominator, per-item scoring, and adoption decisions. The
+candidate **failed all stable/change counterexamples and remains
+research-only**.
 
-[冻结评测与限制](docs/TWO_SCALE_EVALUATION.zh-CN.md) · [输入、源码与逐条证据](artifacts/two-scale-evaluation/v1/) · [官方来源核查](literature/two-scale-source-probes.json)
+[Frozen evaluation and limits](docs/TWO_SCALE_EVALUATION.zh-CN.md) · [inputs, sources and per-item evidence](artifacts/two-scale-evaluation/v1/) · [official-source probes](literature/two-scale-source-probes.json)
 
-## 证据资格门 0.4.1
+## Evidence eligibility gate 0.4.1
 
-训练和回放现在会排除同一点位的未解决冲突、被显式更正的旧观察，以及行动开始时不是当前状态的事前引用；排除原因和 `available_n/trainable_n/excluded_n` 一并保留。未来登记的冲突不会改写过去已发出的预测，低样本时继续拒绝推荐。
+Training and replay now exclude unresolved conflicts at the same data point,
+explicitly superseded older observations, and pre-action references that were
+not current when the action started; exclusion reasons and the
+`available_n/trainable_n/excluded_n` counts are retained. Conflicts registered
+in the future do not rewrite predictions already issued, and the kernel
+continues to refuse recommendations when samples are too few.
 
-[规则、冻结反例与限制](docs/EVIDENCE_GATE.zh-CN.md) · [协议、基线与候选](artifacts/evidence-gate/v1/) · [来源核验](literature/evidence-gate-source-probes.json)
+[Rules, frozen counterexamples and limits](docs/EVIDENCE_GATE.zh-CN.md) · [protocol, baselines and candidates](artifacts/evidence-gate/v1/) · [source probes](literature/evidence-gate-source-probes.json)
+
+## 验收标准与复算
+
+本仓判为合格的条件是 `python3 eval/run_cases.py` 通过率必须为 100%（20/20），且 `make eval` 退出码必须为 0；任何一条失败即判为不合格。
+
+题库 `eval/cases.jsonl` 共 20 条，每条都是**真调本仓 API 或真读本仓数据文件**（不 mock），期望值现算自当前源码。
+
+| axis | 条数 | 判什么 |
+| --- | --- | --- |
+| models/decision | 3 | `validate_decision` 的 2–8 选项约束、选项 id 唯一性、`examples/decision.json` 真解析 |
+| models/recommendation | 2 | `confidence` 值域校验、`auto_eligible` 恒为 `False`（协议不允许自动执行） |
+| gate | 2 | `check_recommendation` 的拦截原因串：低置信+校准不足、无 baseline |
+| ledger/chain | 2 | `canonical_json` 键排序与紧凑分隔符、落盘后篡改事件必须 `LedgerError` |
+| ledger/project | 1 | `project_events` 对 `decision_created → baseline_recorded → human_decision` 投影出的 status |
+| report/calibration | 3 | `wilson_interval` 下界、`brier_score`、`recommended_option_not_selected` 排除计数 |
+| life/model | 2 | `schema_version` 校验、`canonical_measured_value` 规范化后的字符串下界 |
+| life/state | 2 | 区间观察下的三值判定（`unknown`）、`snapshot` 在 as_of 下的 known 计数 |
+| life/scenario | 1 | `dominates` 严格更优语义 |
+| life/adaptive | 1 | `AdaptiveKernel` 设计矩阵特征名数量 |
+| life/calibration | 1 | `DelayedACI` 在 12 条 issued→observed 后的 `status/calibration_n` |
+
+三条复算命令（均在仓库根执行）：
+
+```bash
+python3 eval/run_cases.py             # 必须 20/20；任一失败非 0 退出
+python3 eval/run_cases.py --selftest  # 必须 19/20（QOC-01 变红），证明这套题会失败
+make eval                             # pytest 92 passed + 题库 20/20，退出码 0
+```
+
+**复算说明**：`--save` 会把逐条 `status/actual/axis` 与按 axis 汇总写入 `eval/run-report.json`，改完源码后重跑 `python3 eval/run_cases.py --save` 即可复算本节的每个数字；`--json` 输出机器可读结果。题库里的期望值全部来自 `examples/*.json` 真数据与真实返回值，没有任何手写常量来自猜测。
+
+**失败归因**（`--selftest` 实跑样例，按 axis 汇总）：
+
+```
+失败归因（按 axis）：
+  models/decision: 1 条 —— QOC-01
+```
+
+失败时的定位顺序：`models/*` 先查协议校验（选项数/id 唯一/值域），`gate` 查拦截原因与阈值顺序，`ledger/*` 查链哈希与投影状态，`report/*` 查校准排除口径，`life/*` 查三值判定与 as_of 截断。若整片 axis 同时红，先怀疑 `src/qone_core` 被另一份副本（如 `build/lib/qone_core`）抢了导入路径，再怀疑逻辑回归。
